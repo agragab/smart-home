@@ -11,5 +11,5 @@ void access_setup() {
 void access_update() {
   if (millis() - lastRun < 100) return;   // run every 100 ms, never block
   lastRun = millis();
-  Serial.println("[M3] tick");
+  // feature logic goes here
 }

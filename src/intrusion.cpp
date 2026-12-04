@@ -11,5 +11,5 @@ void intrusion_setup() {
 void intrusion_update() {
   if (millis() - lastRun < 100) return;   // run every 100 ms, never block
   lastRun = millis();
-  Serial.println("[M8] tick");
+  // feature logic goes here
 }

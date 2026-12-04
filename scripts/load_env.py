@@ -19,6 +19,7 @@ if dotenv.is_file():
         key = key.strip()
         if separator and key in keys:
             value = value.strip()
+            value = value.rstrip(";").strip()  # allow lines like KEY="value";
             if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
                 value = value[1:-1]
             settings[key] = value

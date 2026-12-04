@@ -3,11 +3,11 @@
 #include "climate.h"
 #include <DHT.h>
 #include <Wire.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_SH110X.h>
 
 static DHT dht(PIN_DHT, DHT22);
 static constexpr uint8_t oledAddress = 0x3C;
-static Adafruit_SSD1306 oled(128, 64, &Wire, -1);
+static Adafruit_SH1106G oled(128, 64, &Wire, -1);  // 1.3" OLED uses the SH1106 chip
 static bool oledReady = false;
 
 static unsigned long lastRun = 0;
@@ -59,12 +59,12 @@ static void drawClimate(float temperature, float humidity) {
 void climate_setup() {
   Serial.println("[E3] climate setup");
   dht.begin();
-  oledReady = Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL) && oled.begin(SSD1306_SWITCHCAPVCC, oledAddress, false, false);
+  oledReady = Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL) && oled.begin(oledAddress, true);
 
   if (oledReady) {
     oled.clearDisplay();
     oled.setTextSize(1);
-    oled.setTextColor(SSD1306_WHITE);
+    oled.setTextColor(SH110X_WHITE);
     oled.setCursor(0, 0);
     oled.println("Waiting for sensor");
     oled.display();
@@ -116,6 +116,6 @@ void climate_update() {
 
   drawClimate(temperature, humidity);
   publishClimate(temperature, humidity);
-  Serial.printf("[E3] Current: %.1f C, %.1f%% RH\n", temperature, humidity);
-  Serial.printf("[E3] Since boot: %.1f to %.1f C, %.1f to %.1f%% RH\n", minTemperature, maxTemperature, minHumidity, maxHumidity);
+  Serial.printf("[E3] %.1f C, %.1f%% RH (since boot: %.1f-%.1f C, %.1f-%.1f%% RH)\n",
+                temperature, humidity, minTemperature, maxTemperature, minHumidity, maxHumidity);
 }

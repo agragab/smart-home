@@ -39,6 +39,7 @@ void setup() {
   access_setup();
   intrusion_setup();
   WiFi.mode(WIFI_STA);
+
   WiFi.setAutoReconnect(true);
   WiFi.begin(BLYNK_SSID, BLYNK_PASS);
   Blynk.config(BLYNK_AUTH_TOKEN);
