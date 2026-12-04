@@ -155,14 +155,22 @@ static void setAlarmOutput(bool active) {
 
 static const char *activeTrigger() {
   if (reedDoor.stableLevel != REED_CLOSED_LEVEL) return "door";
-  if (reedWindow.stableLevel != REED_CLOSED_LEVEL) return "window";
-  if (pirReady && pir.stableLevel == HIGH) return "motion";
+  if (intrusion_window_open()) return "window";
+  if (intrusion_motion_detected()) return "motion";
   if (usNear) return "proximity";
   return nullptr;
 }
 
 IntrusionState intrusion_state() {
   return state;
+}
+
+bool intrusion_motion_detected() {
+  return pirReady && pir.stableLevel == HIGH;
+}
+
+bool intrusion_window_open() {
+  return reedWindow.stableLevel != REED_CLOSED_LEVEL;
 }
 
 bool intrusion_arm() {
