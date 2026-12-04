@@ -7,7 +7,20 @@
 #include <BlynkSimpleEsp32.h>
 
 static void updateBlynk() {
-  if (WiFi.status() == WL_CONNECTED) {
+  static int previousStatus = -1;
+  const int status = WiFi.status();
+
+  if (status != previousStatus) {
+    previousStatus = status;
+    Serial.printf("[WiFi] status=%d\n", status);
+
+    if (status == WL_CONNECTED) {
+      Serial.print("[WiFi] IP: ");
+      Serial.println(WiFi.localIP());
+    }
+  }
+
+  if (status == WL_CONNECTED) {
     Blynk.run();
   }
 }
