@@ -1,4 +1,6 @@
 #pragma once
+
+#include <blynk_config.h>
 // ===== Pin map: ESP32-S3 DevKitC-1, open side only =====
 // E3 - climate
 #define PIN_DHT         4
