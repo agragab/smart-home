@@ -1,12 +1,20 @@
 #include <Arduino.h>
-
-int i = 0;
+#include "config.h"
+#include "climate.h"
+#include "access.h"
+#include "intrusion.h"
 
 void setup() {
   Serial.begin(115200);
+  delay(500);
+  Serial.println("Smart home booting");
+  climate_setup();
+  access_setup();
+  intrusion_setup();
 }
 
 void loop() {
-  Serial.printf("Hello from ESP32-S3, count = %d\n", i++);
-  delay(1000);
+  climate_update();
+  access_update();
+  intrusion_update();
 }
