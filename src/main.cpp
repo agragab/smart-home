@@ -49,7 +49,8 @@ BLYNK_WRITE(V2) {
 
 BLYNK_WRITE(V10) {
   if (param.asInt() == 1) {
-    intrusion_reset();
+    intrusion_disarm();
+    replyToArmCommand = true;
   }
 }
 
