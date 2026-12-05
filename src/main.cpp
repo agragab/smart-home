@@ -61,11 +61,13 @@ static void publishIntrusionStatus() {
   static int lastArmed = -1;
   static int lastAlarm = -1;
   static int lastMotion = -1;
+  static int lastDoorOpen = -1;
   static int lastWindowOpen = -1;
   const IntrusionState state = intrusion_state();
   const int armed = state != IntrusionState::Disarmed;
   const int alarm = state == IntrusionState::Alarm || state == IntrusionState::Silenced;
   const int motion = intrusion_motion_detected();
+  const int doorOpen = intrusion_door_open();
   const int windowOpen = intrusion_window_open();
 
   if (refreshIntrusionStatus || replyToArmCommand || armed != lastArmed) {
@@ -79,6 +81,10 @@ static void publishIntrusionStatus() {
   if (refreshIntrusionStatus || motion != lastMotion) {
     Blynk.virtualWrite(V6, motion);
     lastMotion = motion;
+  }
+  if (refreshIntrusionStatus || doorOpen != lastDoorOpen) {
+    Blynk.virtualWrite(V7, doorOpen);
+    lastDoorOpen = doorOpen;
   }
   if (refreshIntrusionStatus || windowOpen != lastWindowOpen) {
     Blynk.virtualWrite(V8, windowOpen);
