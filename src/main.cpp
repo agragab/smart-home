@@ -31,6 +31,70 @@ void publishBlynkValue(int virtualPin, float value) {
   }
 }
 
+static bool refreshIntrusionStatus = true;
+static bool replyToArmCommand = false;
+
+BLYNK_CONNECTED() {
+  refreshIntrusionStatus = true;
+}
+
+BLYNK_WRITE(V2) {
+  if (param.asInt() == 1) {
+    intrusion_arm();
+  } else {
+    intrusion_disarm();
+  }
+  replyToArmCommand = true;
+}
+
+BLYNK_WRITE(V10) {
+  if (param.asInt() == 1) {
+    intrusion_disarm();
+    replyToArmCommand = true;
+  }
+}
+
+static void publishIntrusionStatus() {
+  if (WiFi.status() != WL_CONNECTED || !Blynk.connected()) {
+    return;
+  }
+
+  static int lastArmed = -1;
+  static int lastAlarm = -1;
+  static int lastMotion = -1;
+  static int lastDoorOpen = -1;
+  static int lastWindowOpen = -1;
+  const IntrusionState state = intrusion_state();
+  const int armed = state != IntrusionState::Disarmed;
+  const int alarm = state == IntrusionState::Alarm || state == IntrusionState::Silenced;
+  const int motion = intrusion_motion_detected();
+  const int doorOpen = intrusion_door_open();
+  const int windowOpen = intrusion_window_open();
+
+  if (refreshIntrusionStatus || replyToArmCommand || armed != lastArmed) {
+    Blynk.virtualWrite(V2, armed);
+    lastArmed = armed;
+  }
+  if (refreshIntrusionStatus || alarm != lastAlarm) {
+    Blynk.virtualWrite(V3, alarm);
+    lastAlarm = alarm;
+  }
+  if (refreshIntrusionStatus || motion != lastMotion) {
+    Blynk.virtualWrite(V6, motion);
+    lastMotion = motion;
+  }
+  if (refreshIntrusionStatus || doorOpen != lastDoorOpen) {
+    Blynk.virtualWrite(V7, doorOpen);
+    lastDoorOpen = doorOpen;
+  }
+  if (refreshIntrusionStatus || windowOpen != lastWindowOpen) {
+    Blynk.virtualWrite(V8, windowOpen);
+    lastWindowOpen = windowOpen;
+  }
+  refreshIntrusionStatus = false;
+  replyToArmCommand = false;
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -50,4 +114,5 @@ void loop() {
   climate_update();
   access_update();
   intrusion_update();
+  publishIntrusionStatus();
 }
