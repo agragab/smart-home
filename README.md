@@ -99,12 +99,13 @@ MQTT and external notification providers are not committed. Blynk notifications 
 | V2 | Alarm armed |
 | V3 | Alarm active |
 | V4 | Manual unlock command |
-| V5 | Door lock state |
+| V5 | Commanded lock state (-1 unavailable, 0 unlocked, 1 locked) |
 | V6 | PIR state |
 | V7 | Door reed state |
 | V8 | Window reed state |
-| V9 | Last RFID access event |
+| V9 | Last RFID access event (string with decision, UID, and UTC timestamp or `TIME_UNAVAILABLE`) |
 | V10 | Alarm silence/reset |
+| V11 | Ultrasonic distance in cm (Double, -1 to 400, -1 means no valid echo) |
 
 The exact pin mapping will be finalized in the Blynk template.
 

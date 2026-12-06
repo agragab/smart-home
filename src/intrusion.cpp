@@ -13,7 +13,7 @@
 // Tuning
 static constexpr unsigned long INPUT_POLL_MS = 20;     // reed + PIR sampling
 static constexpr unsigned long DEBOUNCE_MS = 50;       // input must be stable this long
-static constexpr unsigned long PIR_WARMUP_MS = 30000;  // ignore PIR after power-on
+static constexpr unsigned long PIR_WARMUP_MS = 60000;  // ignore PIR after power-on
 static constexpr unsigned long US_PERIOD_MS = 250;     // ultrasonic measurement period
 static constexpr float US_NEAR_CM = 30.0f;             // closer than this counts as "near"
 static constexpr uint8_t US_CONFIRM_COUNT = 3;         // consecutive readings to change state
@@ -175,6 +175,10 @@ bool intrusion_door_open() {
 
 bool intrusion_window_open() {
   return reedWindow.stableLevel != REED_CLOSED_LEVEL;
+}
+
+float intrusion_distance_cm() {
+  return distanceCm;
 }
 
 bool intrusion_arm() {
