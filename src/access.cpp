@@ -8,14 +8,20 @@
 
 #include "access.h"
 #include "config.h"
+#include "intrusion.h"
 
 namespace {
 
 constexpr unsigned long POLL_INTERVAL_MS = 100;
 constexpr byte RFID_RESET_UNUSED = 0xFF;  // RC522 RST is wired to 3.3 V.
+// One short beep on a denied card. The red LED shares the buzzer GPIO.
+constexpr unsigned long DENIED_BEEP_MS = 200;
 constexpr unsigned long SERVO_PWM_HZ = 50;
 constexpr unsigned int SERVO_PWM_BITS = 14;
 constexpr unsigned long SERVO_PERIOD_US = 1000000 / SERVO_PWM_HZ;
+// SG90-style servos sweep their full ~180° over 500-2500 us.
+constexpr unsigned long SERVO_MIN_PULSE_US = 500;
+constexpr unsigned long SERVO_MAX_PULSE_US = 2500;
 #if ESP_ARDUINO_VERSION_MAJOR < 3
 constexpr byte SERVO_PWM_CHANNEL = 0;
 #endif
@@ -35,6 +41,8 @@ unsigned long lastPollMs = 0;
 unsigned long unlockStartedMs = 0;
 bool servoReady = false;
 bool unlocked = false;
+unsigned long deniedBeepStartedMs = 0;
+bool deniedBeepActive = false;
 constexpr size_t ACCESS_LOG_CAPACITY = 16;
 constexpr time_t EARLIEST_VALID_TIME = 1704067200;  // 2024-01-01 UTC
 std::array<std::array<char, 80>, ACCESS_LOG_CAPACITY> accessLog{};
@@ -55,13 +63,27 @@ bool setupServoPwm() {
 }
 
 void moveServo(int angle) {
-  const unsigned long pulseUs = map(constrain(angle, 0, 180), 0, 180, 1000, 2000);
+  const unsigned long pulseUs = map(constrain(angle, 0, 180), 0, 180, SERVO_MIN_PULSE_US, SERVO_MAX_PULSE_US);
   const unsigned long duty = pulseUs * (1UL << SERVO_PWM_BITS) / SERVO_PERIOD_US;
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(PIN_SERVO, duty);
 #else
   ledcWrite(SERVO_PWM_CHANNEL, duty);
 #endif
+}
+
+// The intrusion alarm owns the buzzer while it is sounding.
+bool alarmOwnsBuzzer() {
+  return intrusion_state() == IntrusionState::Alarm;
+}
+
+void startDeniedBeep() {
+  if (alarmOwnsBuzzer()) {
+    return;
+  }
+  digitalWrite(PIN_BUZZER, HIGH);
+  deniedBeepStartedMs = millis();
+  deniedBeepActive = true;
 }
 
 bool isAuthorized(const MFRC522::Uid& uid) {
@@ -125,6 +147,9 @@ const char* access_event(size_t age) {
 }
 
 void access_setup() {
+  pinMode(PIN_LED_GREEN, OUTPUT);
+  digitalWrite(PIN_LED_GREEN, LOW);
+
   servoReady = setupServoPwm();
   if (servoReady) {
     moveServo(SERVO_LOCKED_ANGLE);
@@ -149,8 +174,16 @@ void access_update() {
   const unsigned long now = millis();
   if (unlocked && now - unlockStartedMs >= SERVO_UNLOCK_HOLD_MS) {
     moveServo(SERVO_LOCKED_ANGLE);
+    digitalWrite(PIN_LED_GREEN, LOW);
     unlocked = false;
     Serial.println("[M3] Lock commanded");
+  }
+
+  if (deniedBeepActive && now - deniedBeepStartedMs >= DENIED_BEEP_MS) {
+    deniedBeepActive = false;
+    if (!alarmOwnsBuzzer()) {
+      digitalWrite(PIN_BUZZER, LOW);
+    }
   }
 
   if (now - lastPollMs < POLL_INTERVAL_MS) {
@@ -166,9 +199,12 @@ void access_update() {
   reader.PICC_HaltA();
   if (authorized && servoReady) {
     moveServo(SERVO_UNLOCKED_ANGLE);
+    digitalWrite(PIN_LED_GREEN, HIGH);
     unlockStartedMs = millis();
     unlocked = true;
     Serial.println("[M3] Unlock commanded");
+  } else if (!authorized) {
+    startDeniedBeep();
   }
   logDecision(reader.uid, authorized);
 }
