@@ -25,7 +25,10 @@ struct AuthorizedCard {
   byte uid[10];
 };
 
-constexpr std::array<AuthorizedCard, 0> AUTHORIZED_CARDS{};
+constexpr std::array<AuthorizedCard, 2> AUTHORIZED_CARDS{{
+    {4, {0x89, 0xE3, 0xB7, 0x6E}},
+    {4, {0xEB, 0x2F, 0x2D, 0xBC}},
+}};
 
 MFRC522 reader(PIN_RFID_SS, RFID_RESET_UNUSED);
 unsigned long lastPollMs = 0;
