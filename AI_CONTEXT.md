@@ -58,7 +58,7 @@ The repository is a skeleton:
 
 - `main.cpp` calls setup/update functions for E3, M3, and M8.
 - `climate.cpp` is a 2-second tick placeholder.
-- `access.cpp` is a 100 ms tick placeholder.
+- `access.cpp` initializes the RC522, polls for cards every 100 ms, and logs each UID and authorization result to Serial. The allowlist starts empty. The PlatformIO build and reader behavior on hardware remain to be verified.
 - `intrusion.cpp` implements local M8 sensor polling, arm/disarm, a latched alarm, silence/reset, and the shared buzzer/strobe output. Serial commands `a`, `d`, `s`, and `r` exercise these controls. M8 hardware behavior remains to be verified.
 - Shared pin values exist in `include/config.h`.
 - No real sensor or actuator implementation is present.
