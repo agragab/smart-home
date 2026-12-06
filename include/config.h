@@ -12,6 +12,10 @@
 #define PIN_SPI_SCK    12
 #define PIN_SPI_MISO   13
 #define PIN_SERVO      15
+// Starting angles for bench testing. Calibrate with the finished latch.
+constexpr int SERVO_LOCKED_ANGLE = 30;
+constexpr int SERVO_UNLOCKED_ANGLE = 90;
+constexpr unsigned long SERVO_UNLOCK_HOLD_MS = 3000;
 // M8 - intrusion alarm
 #define PIN_PIR        16
 #define PIN_REED_DOOR  17

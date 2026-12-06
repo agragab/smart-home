@@ -5,6 +5,7 @@
 #include "intrusion.h"
 #include <WiFi.h>
 #include <BlynkSimpleEsp32.h>
+#include <time.h>
 
 static void updateBlynk() {
   static int previousStatus = -1;
@@ -15,6 +16,7 @@ static void updateBlynk() {
     Serial.printf("[WiFi] status=%d\n", status);
 
     if (status == WL_CONNECTED) {
+      configTime(0, 0, "pool.ntp.org", "time.nist.gov");
       Serial.print("[WiFi] IP: ");
       Serial.println(WiFi.localIP());
     }
@@ -32,10 +34,34 @@ void publishBlynkValue(int virtualPin, float value) {
 }
 
 static bool refreshIntrusionStatus = true;
+static bool refreshAccessStatus = true;
 static bool replyToArmCommand = false;
 
 BLYNK_CONNECTED() {
   refreshIntrusionStatus = true;
+  refreshAccessStatus = true;
+}
+
+static void publishAccessStatus() {
+  if (WiFi.status() != WL_CONNECTED || !Blynk.connected()) {
+    return;
+  }
+
+  static AccessLockState lastLockState = AccessLockState::Unavailable;
+  static uint32_t lastEventSequence = 0;
+  const AccessLockState lockState = access_lock_state();
+  const uint32_t eventSequence = access_event_sequence();
+
+  if (refreshAccessStatus || lockState != lastLockState) {
+    Blynk.virtualWrite(V5, static_cast<int>(lockState));
+    lastLockState = lockState;
+  }
+  if (refreshAccessStatus || eventSequence != lastEventSequence) {
+    const char* event = access_event(0);
+    Blynk.virtualWrite(V9, event ? event : "No scans since startup");
+    lastEventSequence = eventSequence;
+  }
+  refreshAccessStatus = false;
 }
 
 BLYNK_WRITE(V2) {
@@ -64,6 +90,8 @@ static void publishIntrusionStatus() {
   static int lastMotion = -1;
   static int lastDoorOpen = -1;
   static int lastWindowOpen = -1;
+  static unsigned long lastDistancePublishMs = 0;
+  constexpr unsigned long DISTANCE_PUBLISH_INTERVAL_MS = 2000;
   const IntrusionState state = intrusion_state();
   const int armed = state != IntrusionState::Disarmed;
   const int alarm = state == IntrusionState::Alarm || state == IntrusionState::Silenced;
@@ -91,6 +119,11 @@ static void publishIntrusionStatus() {
     Blynk.virtualWrite(V8, windowOpen);
     lastWindowOpen = windowOpen;
   }
+  const unsigned long now = millis();
+  if (refreshIntrusionStatus || now - lastDistancePublishMs >= DISTANCE_PUBLISH_INTERVAL_MS) {
+    Blynk.virtualWrite(V11, intrusion_distance_cm());
+    lastDistancePublishMs = now;
+  }
   refreshIntrusionStatus = false;
   replyToArmCommand = false;
 }
@@ -115,4 +148,5 @@ void loop() {
   access_update();
   intrusion_update();
   publishIntrusionStatus();
+  publishAccessStatus();
 }

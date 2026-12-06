@@ -3,6 +3,8 @@
 #include <SPI.h>
 #include <array>
 #include <cstring>
+#include <esp_arduino_version.h>
+#include <time.h>
 
 #include "access.h"
 #include "config.h"
@@ -11,6 +13,12 @@ namespace {
 
 constexpr unsigned long POLL_INTERVAL_MS = 100;
 constexpr byte RFID_RESET_UNUSED = 0xFF;  // RC522 RST is wired to 3.3 V.
+constexpr unsigned long SERVO_PWM_HZ = 50;
+constexpr unsigned int SERVO_PWM_BITS = 14;
+constexpr unsigned long SERVO_PERIOD_US = 1000000 / SERVO_PWM_HZ;
+#if ESP_ARDUINO_VERSION_MAJOR < 3
+constexpr byte SERVO_PWM_CHANNEL = 0;
+#endif
 
 struct AuthorizedCard {
   byte length;
@@ -21,6 +29,37 @@ constexpr std::array<AuthorizedCard, 0> AUTHORIZED_CARDS{};
 
 MFRC522 reader(PIN_RFID_SS, RFID_RESET_UNUSED);
 unsigned long lastPollMs = 0;
+unsigned long unlockStartedMs = 0;
+bool servoReady = false;
+bool unlocked = false;
+constexpr size_t ACCESS_LOG_CAPACITY = 16;
+constexpr time_t EARLIEST_VALID_TIME = 1704067200;  // 2024-01-01 UTC
+std::array<std::array<char, 80>, ACCESS_LOG_CAPACITY> accessLog{};
+size_t nextLogEntry = 0;
+size_t logSize = 0;
+uint32_t eventSequence = 0;
+
+bool setupServoPwm() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  return ledcAttach(PIN_SERVO, SERVO_PWM_HZ, SERVO_PWM_BITS);
+#else
+  if (ledcSetup(SERVO_PWM_CHANNEL, SERVO_PWM_HZ, SERVO_PWM_BITS) == 0) {
+    return false;
+  }
+  ledcAttachPin(PIN_SERVO, SERVO_PWM_CHANNEL);
+  return true;
+#endif
+}
+
+void moveServo(int angle) {
+  const unsigned long pulseUs = map(constrain(angle, 0, 180), 0, 180, 1000, 2000);
+  const unsigned long duty = pulseUs * (1UL << SERVO_PWM_BITS) / SERVO_PERIOD_US;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(PIN_SERVO, duty);
+#else
+  ledcWrite(SERVO_PWM_CHANNEL, duty);
+#endif
+}
 
 bool isAuthorized(const MFRC522::Uid& uid) {
   for (const auto& card : AUTHORIZED_CARDS) {
@@ -34,19 +73,63 @@ bool isAuthorized(const MFRC522::Uid& uid) {
 }
 
 void logDecision(const MFRC522::Uid& uid, bool authorized) {
-  Serial.printf("[M3] %s UID=", authorized ? "GRANTED" : "DENIED");
-
+  char uidText[sizeof(uid.uidByte) * 3] = {};
   for (byte i = 0; i < uid.size; ++i) {
-    Serial.printf("%s%02X", i == 0 ? "" : ":",
-                  static_cast<unsigned int>(uid.uidByte[i]));
+    snprintf(uidText + i * 3, 3, "%02X", static_cast<unsigned int>(uid.uidByte[i]));
+    if (i + 1 < uid.size) {
+      uidText[i * 3 + 2] = ':';
+    }
   }
 
-  Serial.println();
+  char timestamp[21] = "TIME_UNAVAILABLE";
+  const time_t now = time(nullptr);
+  struct tm utc;
+  if (now >= EARLIEST_VALID_TIME && gmtime_r(&now, &utc)) {
+    strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
+  }
+
+  auto& entry = accessLog[nextLogEntry];
+  snprintf(entry.data(), entry.size(), "%s UID=%s %s",
+           authorized ? "GRANTED" : "DENIED", uidText, timestamp);
+  Serial.printf("[M3] %s\n", entry.data());
+
+  nextLogEntry = (nextLogEntry + 1) % accessLog.size();
+  if (logSize < accessLog.size()) {
+    ++logSize;
+  }
+  ++eventSequence;
 }
 
 }  // namespace
 
+AccessLockState access_lock_state() {
+  if (!servoReady) {
+    return AccessLockState::Unavailable;
+  }
+  return unlocked ? AccessLockState::Unlocked : AccessLockState::Locked;
+}
+
+uint32_t access_event_sequence() {
+  return eventSequence;
+}
+
+const char* access_event(size_t age) {
+  if (age >= logSize) {
+    return nullptr;
+  }
+  const size_t index = (nextLogEntry + accessLog.size() - 1 - age) % accessLog.size();
+  return accessLog[index].data();
+}
+
 void access_setup() {
+  servoReady = setupServoPwm();
+  if (servoReady) {
+    moveServo(SERVO_LOCKED_ANGLE);
+    Serial.println("[M3] Lock commanded");
+  } else {
+    Serial.println("[M3] Servo PWM initialization failed");
+  }
+
   SPI.begin(PIN_SPI_SCK, PIN_SPI_MISO, PIN_SPI_MOSI, PIN_RFID_SS);
   reader.PCD_Init();
 
@@ -61,6 +144,12 @@ void access_setup() {
 
 void access_update() {
   const unsigned long now = millis();
+  if (unlocked && now - unlockStartedMs >= SERVO_UNLOCK_HOLD_MS) {
+    moveServo(SERVO_LOCKED_ANGLE);
+    unlocked = false;
+    Serial.println("[M3] Lock commanded");
+  }
+
   if (now - lastPollMs < POLL_INTERVAL_MS) {
     return;
   }
@@ -72,5 +161,11 @@ void access_update() {
 
   const bool authorized = isAuthorized(reader.uid);
   reader.PICC_HaltA();
+  if (authorized && servoReady) {
+    moveServo(SERVO_UNLOCKED_ANGLE);
+    unlockStartedMs = millis();
+    unlocked = true;
+    Serial.println("[M3] Unlock commanded");
+  }
   logDecision(reader.uid, authorized);
 }

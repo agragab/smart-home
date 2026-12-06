@@ -177,6 +177,10 @@ bool intrusion_window_open() {
   return reedWindow.stableLevel != REED_CLOSED_LEVEL;
 }
 
+float intrusion_distance_cm() {
+  return distanceCm;
+}
+
 bool intrusion_arm() {
   if (state != IntrusionState::Disarmed) return state == IntrusionState::Armed;
 

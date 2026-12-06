@@ -58,12 +58,12 @@ The repository is a skeleton:
 
 - `main.cpp` calls setup/update functions for E3, M3, and M8.
 - `climate.cpp` is a 2-second tick placeholder.
-- `access.cpp` initializes the RC522, polls for cards every 100 ms, and logs each UID and authorization result to Serial. The allowlist starts empty. The PlatformIO build and reader behavior on hardware remain to be verified.
+- `access.cpp` initializes the RC522, polls for cards every 100 ms, and logs each UID and authorization result to Serial. The allowlist starts empty. The SG90 is commanded to lock at startup and after a timed unlock on an authorized scan. The starting angles and hold time are in `include/config.h`. The PlatformIO build and hardware behavior remain to be verified.
 - `intrusion.cpp` implements local M8 sensor polling, arm/disarm, a latched alarm, silence/reset, and the shared buzzer/strobe output. Serial commands `a`, `d`, `s`, and `r` exercise these controls. M8 hardware behavior remains to be verified.
 - Shared pin values exist in `include/config.h`.
 - No real sensor or actuator implementation is present.
 - No Wi-Fi or Blynk dashboard implementation is present.
-- No NTP access logging is present.
+- Wi-Fi connection starts NTP synchronization. M3 keeps the latest 16 scans in RAM, with UTC timestamps when the clock is valid. Blynk V5 publishes commanded lock state (-1 unavailable, 0 unlocked, 1 locked) and V9 publishes the latest scan. The log clears at reboot.
 - No alarm notification implementation is present.
 
 ## Pin allocation
@@ -138,6 +138,7 @@ Use `millis()` scheduling or separate FreeRTOS tasks. Avoid long `delay()` calls
 | V8 | Window reed state | ESP32 to Blynk |
 | V9 | Last RFID access event | ESP32 to Blynk |
 | V10 | Alarm silence/reset | Blynk to ESP32 |
+| V11 | Ultrasonic distance in cm, -1 when no valid echo is available | ESP32 to Blynk |
 
 The virtual-pin mapping is provisional and will be finalized when the Blynk template is created.
 
